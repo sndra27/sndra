@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SNDRA — Leave / Live</title>
+  <style>
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Arial Black', 'Arial', sans-serif;
+    }
+
+    /* Sky background */
+    body {
+      background: linear-gradient(
+        180deg,
+        #b4c8d8 0%,
+        #ccdde8 25%,
+        #dce9f2 50%,
+        #e8f0f6 75%,
+        #f0f4f8 100%
+      );
+      position: relative;
+    }
+
+    /* Subtle film grain overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      background-size: 200px 200px;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.5;
+    }
+
+    /* Power lines SVG */
+    .bg-lines {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Red dots canvas */
+    #dotsCanvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* Main layout */
+    .wrapper {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100vh;
+    }
+
+    /* Track title */
+    .track-title {
+      position: absolute;
+      top: 7%;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      white-space: nowrap;
+      line-height: 1;
+      user-select: none;
+    }
+
+    .track-title .artist {
+      display: block;
+      font-size: clamp(1.4rem, 3.5vw, 2.6rem);
+      font-weight: 900;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: #111;
+    }
+
+    .track-title .name {
+      display: block;
+      font-size: clamp(0.9rem, 2vw, 1.5rem);
+      font-weight: 400;
+      letter-spacing: 0.35em;
+      color: #333;
+      margin-top: 0.3em;
+      font-style: italic;
+    }
+
+    /* Connector SVG between nodes */
+    .connector-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    .connector-line {
+      stroke: rgba(20, 20, 20, 0.45);
+      stroke-width: 1.2;
+      fill: none;
+      stroke-dasharray: none;
+    }
+
+    /* Oval link nodes */
+    .link-node {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 155px;
+      height: 64px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      border: 2px solid #111;
+      text-decoration: none;
+      z-index: 10;
+      cursor: pointer;
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .link-node span {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #111;
+      position: relative;
+      transition: text-shadow 0.25s ease, color 0.25s ease;
+    }
+
+    /* Neon glow hover — image 2 style: offset colored shadow + diffuse bloom */
+
+    .node-spotify:hover {
+      border-color: #1db954;
+      box-shadow: 0 0 18px rgba(29,185,84,0.55), 0 0 40px rgba(29,185,84,0.25);
+      transform: translate(var(--tx), var(--ty)) scale(1.06);
+    }
+    .node-spotify:hover span {
+      text-shadow:
+        -3px -3px 0px #1db954,
+        -3px -3px 12px #1db954,
+         0   0   22px rgba(29,185,84,0.8);
+    }
+
+    .node-apple:hover {
+      border-color: #fa2d55;
+      box-shadow: 0 0 18px rgba(250,45,85,0.55), 0 0 40px rgba(250,45,85,0.25);
+      transform: translate(var(--tx), var(--ty)) scale(1.06);
+    }
+    .node-apple:hover span {
+      text-shadow:
+        -3px -3px 0px #fa2d55,
+        -3px -3px 12px #fa2d55,
+         0   0   22px rgba(250,45,85,0.8);
+    }
+
+    .node-soundcloud:hover {
+      border-color: #ff5500;
+      box-shadow: 0 0 18px rgba(255,85,0,0.55), 0 0 40px rgba(255,85,0,0.25);
+      transform: translate(var(--tx), var(--ty)) scale(1.06);
+    }
+    .node-soundcloud:hover span {
+      text-shadow:
+        -3px -3px 0px #ff5500,
+        -3px -3px 12px #ff5500,
+         0   0   22px rgba(255,85,0,0.8);
+    }
+
+    /* Positions — offset trick: use CSS vars so scale() keeps the center right */
+    .node-spotify    { left: 18%;  top: 46%; transform: translate(-50%, -50%); --tx: -50%; --ty: -50%; }
+    .node-apple      { left: 62%;  top: 28%; transform: translate(-50%, -50%); --tx: -50%; --ty: -50%; }
+    .node-soundcloud { left: 58%;  top: 68%; transform: translate(-50%, -50%); --tx: -50%; --ty: -50%; }
+
+    /* Mobile fallback */
+    @media (max-width: 600px) {
+      body { overflow-y: auto; }
+      html, body { height: auto; }
+      .wrapper { height: 100vh; min-height: 520px; }
+      .node-spotify    { left: 22%; top: 42%; }
+      .node-apple      { left: 72%; top: 30%; }
+      .node-soundcloud { left: 62%; top: 65%; }
+      .link-node { width: 130px; height: 56px; }
+      .link-node span { font-size: 0.85rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Power line silhouette -->
+  <svg class="bg-lines" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <!-- Cloud shapes (subtle) -->
+    <ellipse cx="300" cy="130" rx="180" ry="70" fill="rgba(255,255,255,0.55)"/>
+    <ellipse cx="420" cy="110" rx="140" ry="55" fill="rgba(255,255,255,0.45)"/>
+    <ellipse cx="900" cy="90" rx="220" ry="80" fill="rgba(255,255,255,0.5)"/>
+    <ellipse cx="1050" cy="75" rx="160" ry="60" fill="rgba(255,255,255,0.4)"/>
+    <ellipse cx="680" cy="160" rx="100" ry="50" fill="rgba(255,255,255,0.3)"/>
+
+    <!-- Left utility pole -->
+    <rect x="117" y="380" width="7" height="520" fill="#1a1a1a"/>
+    <!-- Left pole cross-arms -->
+    <rect x="78"  y="408" width="88" height="5" fill="#1a1a1a"/>
+    <rect x="78"  y="430" width="88" height="5" fill="#1a1a1a"/>
+    <!-- Insulators on left -->
+    <ellipse cx="82"  cy="410" rx="4" ry="5" fill="#333"/>
+    <ellipse cx="162" cy="410" rx="4" ry="5" fill="#333"/>
+    <ellipse cx="82"  cy="432" rx="4" ry="5" fill="#333"/>
+    <ellipse cx="162" cy="432" rx="4" ry="5" fill="#333"/>
+    <!-- Transformer box -->
+    <rect x="105" y="445" width="28" height="40" rx="2" fill="#444"/>
+    <rect x="109" y="441" width="4"  height="8"  fill="#555"/>
+    <rect x="118" y="441" width="4"  height="8"  fill="#555"/>
+    <rect x="127" y="441" width="4"  height="8"  fill="#555"/>
+
+    <!-- Right utility pole -->
+    <rect x="1312" y="340" width="7" height="560" fill="#1a1a1a"/>
+    <!-- Right pole cross-arms -->
+    <rect x="1272" y="368" width="88" height="5" fill="#1a1a1a"/>
+    <rect x="1272" y="390" width="88" height="5" fill="#1a1a1a"/>
+    <!-- Insulators on right -->
+    <ellipse cx="1276" cy="370" rx="4" ry="5" fill="#333"/>
+    <ellipse cx="1356" cy="370" rx="4" ry="5" fill="#333"/>
+    <ellipse cx="1276" cy="392" rx="4" ry="5" fill="#333"/>
+    <ellipse cx="1356" cy="392" rx="4" ry="5" fill="#333"/>
+
+    <!-- Mid-distance pole -->
+    <rect x="520" y="490" width="5" height="410" fill="#2a2a2a"/>
+    <rect x="498" y="508" width="50" height="4" fill="#2a2a2a"/>
+    <rect x="498" y="520" width="50" height="4" fill="#2a2a2a"/>
+
+    <!-- Power wires — catenary curves -->
+    <!-- Top wire left→right -->
+    <path d="M82 411 Q400 445 520 512 Q900 480 1276 371"
+          stroke="#1c1c1c" stroke-width="1.4" fill="none"/>
+    <!-- Second wire -->
+    <path d="M82 433 Q400 470 520 524 Q900 500 1276 393"
+          stroke="#1c1c1c" stroke-width="1.4" fill="none"/>
+    <!-- Third thinner wire -->
+    <path d="M82 422 Q400 456 520 518 Q900 490 1276 382"
+          stroke="#2a2a2a" stroke-width="0.9" fill="none"/>
+  </svg>
+
+  <!-- Red detection-point dots -->
+  <canvas id="dotsCanvas"></canvas>
+
+  <div class="wrapper">
+    <!-- SVG lines connecting nodes -->
+    <svg class="connector-svg" id="connectorSvg" aria-hidden="true">
+      <line id="line-sp-ap" class="connector-line"/>
+      <line id="line-ap-sc" class="connector-line"/>
+      <line id="line-sp-sc" class="connector-line"/>
+    </svg>
+
+    <h1 class="track-title">
+      <span class="artist">SNDRA</span>
+      <span class="name">Leave / Live</span>
+    </h1>
+
+    <a href="#" class="link-node node-spotify" id="node-spotify">
+      <span>Spotify</span>
+    </a>
+    <a href="#" class="link-node node-apple" id="node-apple">
+      <span>Apple Music</span>
+    </a>
+    <a href="#" class="link-node node-soundcloud" id="node-soundcloud">
+      <span>SoundCloud</span>
+    </a>
+  </div>
+
+  <script>
+    // ── Red detection dots (mimics computer-vision keypoints from image 1) ──
+    const canvas = document.getElementById('dotsCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function drawDots() {
+      canvas.width  = window.innerWidth;
+      canvas.height = window.innerHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const count = Math.floor((canvas.width * canvas.height) / 3800);
+
+      for (let i = 0; i < count; i++) {
+        const x    = Math.random() * canvas.width;
+        const y    = Math.random() * canvas.height;
+        const r    = Math.random() * 1.6 + 0.6;
+        const alpha = Math.random() * 0.55 + 0.35;
+
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(210, 15, 15, ${alpha})`;
+        ctx.fill();
+
+        // Some dots have a small square outline (marker style)
+        if (Math.random() > 0.62) {
+          ctx.strokeStyle = `rgba(210, 15, 15, ${alpha * 0.7})`;
+          ctx.lineWidth = 0.7;
+          ctx.strokeRect(x - 3.5, y - 3.5, 7, 7);
+        }
+
+        // A few have a larger circle outline around them (cluster ring)
+        if (Math.random() > 0.88) {
+          const ring = Math.random() * 10 + 8;
+          ctx.beginPath();
+          ctx.arc(x, y, ring, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(210, 15, 15, ${alpha * 0.4})`;
+          ctx.lineWidth = 0.6;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // ── Connector lines between nodes ──
+    function updateLines() {
+      const ids = ['node-spotify', 'node-apple', 'node-soundcloud'];
+      const centers = ids.map(id => {
+        const el = document.getElementById(id);
+        const r  = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+
+      const pairs = [
+        ['line-sp-ap', 0, 1],
+        ['line-ap-sc', 1, 2],
+        ['line-sp-sc', 0, 2],
+      ];
+
+      pairs.forEach(([id, a, b]) => {
+        const line = document.getElementById(id);
+        line.setAttribute('x1', centers[a].x);
+        line.setAttribute('y1', centers[a].y);
+        line.setAttribute('x2', centers[b].x);
+        line.setAttribute('y2', centers[b].y);
+      });
+    }
+
+    function init() {
+      drawDots();
+      updateLines();
+    }
+
+    window.addEventListener('resize', init);
+    window.addEventListener('load', init);
+    init();
+  </script>
+</body>
+</html>
